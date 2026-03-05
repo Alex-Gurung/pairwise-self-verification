@@ -1,0 +1,42 @@
+data:
+  path: data/test.parquet
+  prompt_key: prompt
+  data_source_key: data_source
+  data_source: null
+  reward_model_key: reward_model
+  n_samples: 1
+  output_path: ./results/
+  total_samples: null
+  start_idx: 0
+  math_mode: false
+  num_workers: 128
+  code_prompt_template: null
+
+model:
+  path: Qwen/Qwen3-32B
+  model_name: null
+  use_sglang: false
+  use_vllm: false
+  use_gptoss: false
+  dp_size: 1
+  tp_size: 8
+
+rollout:
+  temperature: 0.6
+  top_k: -1 # 0 for hf rollout, -1 for vllm rollout
+  top_p: 0.95
+  response_length: 32768
+  do_sample: True
+  n: 1
+  enable_thinking: true
+  reasoning_effort: medium
+  load_cache: false
+  seed: 1234
+
+verifier:
+  code_only: false
+  swiss_budget_multiplier: 3
+  coverage_strategy: min_degree  # options: none, auto, round_robin, min_degree
+  round_robin_threshold: 6
+  min_degree: 2
+  use_pt: false
