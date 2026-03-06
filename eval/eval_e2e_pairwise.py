@@ -27,11 +27,12 @@ import random
 # Seed will be set from config in main() function
 import polars as pl
 from termcolor import colored
-from sglang.utils import wait_for_server, launch_server_cmd, terminate_process
+from eval.server import launch_server, stop_server
 from transformers import AutoTokenizer
 from eval.utils import (
     generate_with_api, load_client_and_dataset, save_data_to_shards,
-    generate_cache_key, load_cache_entry, save_cache_entry, extract_code_solution
+    generate_cache_key, load_cache_entry, save_cache_entry, extract_code_solution,
+    get_backend_name, get_reasoning_content
 )
 from eval.verify_pairwise import process_verification_sample as judge_pairwise
 from eval.eval_results_parallel import evaluate_results_parallel
@@ -189,11 +190,12 @@ def process_sample(data_idx, chat, tokenizer, config, model_name=None,
                     seed = config.rollout.get("seed", None)
                     flexible_think = config.rollout.get("flexible_think", False)
                     cache_key = generate_cache_key(
-                        cache_key_inputs, "api_base", model_name,
+                        cache_key_inputs, API_BASE or "api_base", model_name,
                         config.rollout.temperature, config.rollout.response_length,
                         top_p=config.rollout.top_p, top_k=config.rollout.top_k,
                         count=sample_idx, seed=seed, n_samples=config.data.n_samples,
-                        flexible_think=flexible_think)
+                        flexible_think=flexible_think,
+                        backend=get_backend_name(config))
                     cached_result = None
                     if config.rollout.get("load_cache", False):
                         cached_result = load_cache_entry(cache_key, cache_dir)
@@ -207,8 +209,9 @@ def process_sample(data_idx, chat, tokenizer, config, model_name=None,
                 response = generate_with_api(config, modified_chat, API_BASE, model_name, flexible_think=flexible_think)
                 generated_text = response.choices[0].message.content
                 if config.model.get("use_gptoss", False):
-                    reasoning_text = response.choices[0].message.reasoning_content
-                    generated_text = f"<think>{reasoning_text}</think>\n{generated_text}"
+                    reasoning_text = get_reasoning_content(response.choices[0].message)
+                    if reasoning_text:
+                        generated_text = f"<think>{reasoning_text}</think>\n{generated_text}"
 
                 if use_cache and cache_key:
                     save_cache_entry(cache_key, generated_text, cache_dir)
@@ -291,36 +294,10 @@ def main(config):
             config.data.n_samples = n_loaded
         print(colored(f"Will skip response generation and use preloaded responses", "green"))
 
-    # Always use SGLang
-    server_process = None
-    if getattr(config.model, "use_sglang", True):
-        print(colored("Starting SGLang server...", "cyan"))
-        cuda_graph_max_bs = config.model.get("cuda_graph_max_bs", 1024)
-        sgl_cmd = f"python3 -m sglang.launch_server --model-path {config.model.path} --host 0.0.0.0 --mem-fraction-static 0.85 --dp-size {config.model.dp_size} --tp-size {config.model.tp_size} --cuda-graph-max-bs {cuda_graph_max_bs}"
-        # Generate unique port using PID + time + seed + seed_judge to avoid collisions in parallel runs
-        # Use os.urandom() for true randomness (not affected by random.seed())
-        random_bytes = os.urandom(2)  # 2 bytes = 0-65535
-        random_component = int.from_bytes(random_bytes, 'big') % 10000
-        seed_value = config.rollout.get("seed", 0) or 0
-        seed_judge_value = config.rollout.get("seed_judge", 0) or 0
-        target_port = 30000 + ((os.getpid() + int(time.time() * 1000) + random_component + seed_value + seed_judge_value) % 10000)
-        print(colored(f"Using generated port: {target_port} (PID={os.getpid()}, seed={seed_value}, seed_judge={seed_judge_value})", "yellow"))
-        # Add random seed if provided in config
-        if seed is not None:
-            sgl_cmd += f" --random-seed {int(seed)}"
-        # GPT-OSS models always require bfloat16 dtype for MOE kernels
-        if "gpt-oss" in config.model.path.lower() or "gptoss" in config.model.path.lower():
-            sgl_cmd += " --dtype bfloat16"
-        if config.model.get("use_gptoss", False):
-            sgl_cmd += " --reasoning-parser gpt-oss"
-        if config.model.get("max_running_requests", None) is not None:
-            sgl_cmd += f" --max-running-requests {config.model.max_running_requests}"
-        # Pass port to launch_server_cmd - it will append --port for us
-        server_process, port = launch_server_cmd(sgl_cmd, port=target_port)
-        wait_for_server(f"http://localhost:{port}")
-        global API_BASE
-        API_BASE = f"http://localhost:{port}/v1"
-        print(colored(f"SGLang server started on {API_BASE}", "green"))
+    # Launch inference server (SGLang, vLLM, or connect to external)
+    server_process, api_base = launch_server(config, seed=seed)
+    global API_BASE
+    API_BASE = api_base
     try:
         ds_size = len(dataset)
         start_idx = config.data.get("start_idx", 0)
@@ -582,10 +559,7 @@ def main(config):
     except Exception:
         raise
     finally:
-        # Always stop SGLang server
-        print(colored("Stopping SGLang server...", "cyan"))
-        terminate_process(server_process)
-        print(colored("SGLang server stopped", "green"))
+        stop_server(server_process)
     
 if __name__ == '__main__':
     main() 

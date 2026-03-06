@@ -7,7 +7,7 @@
 #   ./eval/scripts/run_e2e_pairwise_math.sh \
 #       MODEL_PATH MODEL_DIR_NAME_OVERRIDE DATASET_NAME START_IDX TOTAL_SAMPLES \
 #       BUDGET_MULTIPLIER USE_GPTOSS REASONING_EFFORT TEMPERATURE LOAD_CACHE \
-#       SEED MAX_WINDOW TAU N_PASSES FLEXIBLE_THINK GENERATIONS_PATH
+#       SEED MAX_WINDOW TAU N_PASSES FLEXIBLE_THINK GENERATIONS_PATH USE_SGLANG USE_VLLM
 #
 # =============================================================================
 
@@ -35,6 +35,8 @@ TAU=${13:-"0.1"}
 N_PASSES=${14:-16}
 FLEXIBLE_THINK=${15:-false}
 GENERATIONS_PATH=${16:-""}
+USE_SGLANG=${17:-true}
+USE_VLLM=${18:-false}
 
 # ── Fixed parameters ──
 TOP_P=0.95
@@ -119,6 +121,8 @@ echo "Seed:              ${SEED}"
 echo "Temperature:       ${TEMPERATURE}"
 echo "Reasoning effort:  ${REASONING_EFFORT}"
 echo "Use GPT-OSS:       ${USE_GPTOSS}"
+echo "Use SGLang:        ${USE_SGLANG}"
+echo "Use vLLM:          ${USE_VLLM}"
 echo "Load cache:        ${LOAD_CACHE}"
 echo "Max window:        ${MAX_WINDOW}"
 echo "Tau:               ${TAU}"
@@ -150,7 +154,8 @@ python3 eval/eval_e2e_pairwise.py \
     data.num_workers=256 \
     model.path="${MODEL_PATH}" \
     model.model_name="${MODEL_PATH}" \
-    model.use_sglang=true \
+    model.use_sglang=${USE_SGLANG} \
+    model.use_vllm=${USE_VLLM} \
     model.use_gptoss=${USE_GPTOSS} \
     model.dp_size=${DP_SIZE} \
     model.tp_size=${TP_SIZE} \

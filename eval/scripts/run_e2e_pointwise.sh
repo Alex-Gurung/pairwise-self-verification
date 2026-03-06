@@ -7,7 +7,7 @@
 #   ./eval/scripts/run_e2e_pointwise.sh \
 #       MODEL_PATH MODEL_DIR_NAME_OVERRIDE DATASET_NAME START_IDX TOTAL_SAMPLES \
 #       CODE_PROMPT_TEMPLATE USE_GPTOSS REASONING_EFFORT TEMPERATURE LOAD_CACHE \
-#       DATA_SOURCE SEED N_PASSES FLEXIBLE_THINK USE_SGLANG GENERATIONS_PATH
+#       DATA_SOURCE SEED N_PASSES FLEXIBLE_THINK USE_SGLANG GENERATIONS_PATH USE_VLLM
 #
 # =============================================================================
 
@@ -35,6 +35,7 @@ N_PASSES=${13:-16}
 FLEXIBLE_THINK=${14:-false}
 USE_SGLANG=${15:-true}
 GENERATIONS_PATH=${16:-""}
+USE_VLLM=${17:-false}
 
 # ── Fixed parameters ──
 TOP_P=0.95
@@ -118,6 +119,7 @@ echo "Reasoning effort:  ${REASONING_EFFORT}"
 echo "Prompt template:   ${CODE_PROMPT_TEMPLATE}"
 echo "Use GPT-OSS:       ${USE_GPTOSS}"
 echo "Use SGLang:        ${USE_SGLANG}"
+echo "Use vLLM:          ${USE_VLLM}"
 echo "Load cache:        ${LOAD_CACHE}"
 echo "Data source:       ${DATA_SOURCE}"
 echo "Flexible think:    ${FLEXIBLE_THINK}"
@@ -147,6 +149,7 @@ python3 eval/eval_e2e_pointwise.py \
     model.path="${MODEL_PATH}" \
     model.model_name="${MODEL_PATH}" \
     model.use_sglang=${USE_SGLANG} \
+    model.use_vllm=${USE_VLLM} \
     model.use_gptoss=${USE_GPTOSS} \
     model.dp_size=${DP_SIZE} \
     model.tp_size=${TP_SIZE} \

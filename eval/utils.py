@@ -14,6 +14,23 @@ import random
 
 
 
+def get_reasoning_content(message):
+    """Extract reasoning content from a response message, compatible with both SGLang and vLLM.
+
+    SGLang uses message.reasoning_content, vLLM uses message.reasoning.
+    Returns the reasoning text or None if not available.
+    """
+    # Try SGLang's attribute first
+    reasoning = getattr(message, "reasoning_content", None)
+    if reasoning:
+        return reasoning
+    # Try vLLM's attribute
+    reasoning = getattr(message, "reasoning", None)
+    if reasoning:
+        return reasoning
+    return None
+
+
 def extract_code_solution(res, code_only=False):
     if "</thinking>" in res:
         res = res.split("</thinking>")[-1].strip()
@@ -165,10 +182,19 @@ def save_data_to_shards(output_dir, data):
             continue
 
 
-def generate_cache_key(prompt, api_base, model_name, temperature, max_tokens, top_p=0.9, top_k=50, count=0, seed=None, n_samples=8, flexible_think=False):
+def get_backend_name(config):
+    """Return the backend name string for cache isolation."""
+    if getattr(config.model, "use_vllm", False):
+        return "vllm"
+    elif getattr(config.model, "use_sglang", False):
+        return "sglang"
+    return "external"
+
+
+def generate_cache_key(prompt, api_base, model_name, temperature, max_tokens, top_p=0.9, top_k=50, count=0, seed=None, n_samples=8, flexible_think=False, backend=None):
     """
     Generate a hash key for caching based on all relevant parameters.
-    
+
     Args:
         prompt (str): The input prompt
         api_base (str): Base URL for the API
@@ -181,7 +207,8 @@ def generate_cache_key(prompt, api_base, model_name, temperature, max_tokens, to
         seed (int, optional): Random seed for reproducibility
         n_samples (int): Number of samples
         flexible_think (bool): If True, enables flexible thinking mode
-        
+        backend (str, optional): Backend identifier ("sglang" or "vllm") for cache isolation
+
     Returns:
         str: SHA256 hash key for caching
     """
@@ -196,6 +223,8 @@ def generate_cache_key(prompt, api_base, model_name, temperature, max_tokens, to
         'top_k': top_k,
         'count': count,
     }
+    if backend:
+        cache_params['backend'] = backend
     
     # Add seed to cache params if provided
     if seed is not None:
@@ -263,23 +292,30 @@ def generate_with_api(config, messages, api_base, model_name, flexible_think=Fal
             base_url=api_base,
             timeout=6000,
         )
-        # Make API call
-        extra_body = {
-            "top_k": config.rollout.top_k,
-            "chat_template_kwargs": {"enable_thinking": config.rollout.enable_thinking},
-        }
-        if config.model.use_sglang:
-            if config.model.use_gptoss:
-                extra_body["separate_reasoning"] = True
-            else:
-                extra_body["separate_reasoning"] = False
+        # Make API call — gate extra_body params by backend
+        extra_body = {}
+        if getattr(config.model, "use_sglang", False):
+            extra_body["top_k"] = config.rollout.top_k
+            extra_body["chat_template_kwargs"] = {"enable_thinking": config.rollout.enable_thinking}
+            extra_body["separate_reasoning"] = bool(config.model.use_gptoss)
+        elif getattr(config.model, "use_vllm", False):
+            # vLLM supports top_k and enable_thinking (Qwen3 etc.)
+            if config.rollout.top_k and config.rollout.top_k > 0:
+                extra_body["top_k"] = config.rollout.top_k
+            extra_body["chat_template_kwargs"] = {"enable_thinking": config.rollout.enable_thinking}
+            # Note: separate_reasoning and reasoning_effort not supported by vLLM
+        else:
+            # External / unknown backend — pass standard params only
+            extra_body["top_k"] = config.rollout.top_k
+            extra_body["chat_template_kwargs"] = {"enable_thinking": config.rollout.enable_thinking}
         completion_kwargs = {
             "model": model_name,
             "messages": messages,
             "temperature": config.rollout.temperature,
             "top_p": config.rollout.top_p,
-            "extra_body": extra_body
         }
+        if extra_body:
+            completion_kwargs["extra_body"] = extra_body
         # Only add max_tokens if it's a valid positive integer
         if hasattr(config.rollout, 'response_length') and config.rollout.response_length:
             try:
@@ -289,7 +325,7 @@ def generate_with_api(config, messages, api_base, model_name, flexible_think=Fal
             except (ValueError, TypeError):
                 raise ValueError(f"Invalid response length: {config.rollout.response_length}")
         
-        if config.model.use_gptoss:
+        if config.model.use_gptoss and not getattr(config.model, "use_vllm", False):
             completion_kwargs["reasoning_effort"] = config.rollout.reasoning_effort
         response = client.chat.completions.create(**completion_kwargs)
         

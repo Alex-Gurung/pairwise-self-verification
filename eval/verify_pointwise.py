@@ -13,7 +13,8 @@ from termcolor import colored
 from transformers import AutoTokenizer
 from eval.utils import (
     generate_with_api, load_client_and_dataset, load_data, save_data_to_shards,
-    generate_cache_key, load_cache_entry, save_cache_entry, extract_code_solution
+    generate_cache_key, load_cache_entry, save_cache_entry, extract_code_solution,
+    get_backend_name, get_reasoning_content
 )
 from eval.verify_utils import (
     compute_verification_metrics_multiple_samples, print_verification_results,
@@ -109,7 +110,7 @@ def process_verification_sample(data_idx, data_item, config, tokenizer, client=N
         flexible_think = config.rollout.get("flexible_think", False)
         cache_key = generate_cache_key(
             prompt + str(config.data.output_path) + cache_tag,
-            "api_base",
+            api_base or "api_base",
             model_name or "model",
             config.rollout.temperature,
             config.rollout.response_length,
@@ -119,6 +120,7 @@ def process_verification_sample(data_idx, data_item, config, tokenizer, client=N
             seed=cache_seed,
             n_samples=config.data.n_samples,
             flexible_think=flexible_think,
+            backend=get_backend_name(config),
         )
         if use_cache:
             cached_result = None
@@ -151,8 +153,9 @@ def process_verification_sample(data_idx, data_item, config, tokenizer, client=N
             response = generate_with_api(config, messages, api_base, model_name, flexible_think=flexible_think)
         generated_text = response.choices[0].message.content
         if config.model.get("use_gptoss", False):
-            reasoning_text = response.choices[0].message.reasoning_content
-            generated_text = f"<think>{reasoning_text}</think>\n{generated_text}"
+            reasoning_text = get_reasoning_content(response.choices[0].message)
+            if reasoning_text:
+                generated_text = f"<think>{reasoning_text}</think>\n{generated_text}"
 
         # Parse rating
         try:

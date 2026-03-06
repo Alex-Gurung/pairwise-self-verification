@@ -8,7 +8,7 @@
 #       MODEL_PATH MODEL_DIR_NAME_OVERRIDE DATASET_NAME START_IDX TOTAL_SAMPLES \
 #       BUDGET_MULTIPLIER CODE_PROMPT_TEMPLATE USE_GPTOSS REASONING_EFFORT \
 #       TEMPERATURE LOAD_CACHE DATA_SOURCE SEED MAX_WINDOW TAU N_PASSES \
-#       FLEXIBLE_THINK USE_SGLANG GENERATIONS_PATH
+#       FLEXIBLE_THINK USE_SGLANG GENERATIONS_PATH USE_VLLM
 #
 # =============================================================================
 
@@ -39,6 +39,7 @@ N_PASSES=${16:-8}
 FLEXIBLE_THINK=${17:-false}
 USE_SGLANG=${18:-true}
 GENERATIONS_PATH=${19:-""}
+USE_VLLM=${20:-false}
 
 # ── Fixed parameters ──
 TOP_P=0.95
@@ -125,6 +126,7 @@ echo "Reasoning effort:  ${REASONING_EFFORT}"
 echo "Prompt template:   ${CODE_PROMPT_TEMPLATE}"
 echo "Use GPT-OSS:       ${USE_GPTOSS}"
 echo "Use SGLang:        ${USE_SGLANG}"
+echo "Use vLLM:          ${USE_VLLM}"
 echo "Load cache:        ${LOAD_CACHE}"
 echo "Data source:       ${DATA_SOURCE}"
 echo "Max window:        ${MAX_WINDOW}"
@@ -156,6 +158,7 @@ python3 eval/eval_e2e_pairwise.py \
     model.path="${MODEL_PATH}" \
     model.model_name="${MODEL_PATH}" \
     model.use_sglang=${USE_SGLANG} \
+    model.use_vllm=${USE_VLLM} \
     model.use_gptoss=${USE_GPTOSS} \
     model.dp_size=${DP_SIZE} \
     model.tp_size=${TP_SIZE} \

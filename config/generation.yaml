@@ -15,9 +15,10 @@ data:
 model:
   path: Qwen/Qwen3-32B
   model_name: null
-  use_sglang: false
+  use_sglang: true
   use_vllm: false
   use_gptoss: false
+  api_base: null          # Set to connect to an already-running server (e.g. "http://localhost:8000/v1")
   dp_size: 1
   tp_size: 8
 
